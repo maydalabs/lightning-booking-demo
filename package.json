@@ -1,0 +1,12 @@
+{
+  "name": "the-last-slot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "demo": "node --experimental-strip-types src/demo.ts",
+    "render": "node --experimental-strip-types src/render.ts"
+  }
+}

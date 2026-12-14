@@ -1,0 +1,67 @@
+{
+  "network": "regtest",
+  "lnd": "0.18.5-beta",
+  "bookingId": "88ce2edf-a809-4b71-a6d3-daac7928d509",
+  "invoiceHash": "6fcddc3342b5f138ffdac5c73b6403e5c10e8e8f6f869e25f1ae7f85dcdc47fd",
+  "price": 100,
+  "slot": "studio-1/14:00",
+  "settleIndex": "3",
+  "settledAt": 1797230938,
+  "frames": [
+    {
+      "step": "reserve",
+      "action": "CREATED",
+      "invoice": "OPEN",
+      "paidMsat": 0,
+      "booking": "OPEN",
+      "payments": 0,
+      "invoices": 1,
+      "confirmed": 0,
+      "receipts": 0
+    },
+    {
+      "step": "disconnect",
+      "action": "UPDATE_MISSED",
+      "invoice": "SETTLED",
+      "paidMsat": 100000,
+      "booking": "OPEN",
+      "payments": 1,
+      "invoices": 1,
+      "confirmed": 0,
+      "receipts": 0
+    },
+    {
+      "step": "compete",
+      "action": "TAKEN",
+      "invoice": "SETTLED",
+      "paidMsat": 100000,
+      "booking": "OPEN",
+      "payments": 1,
+      "invoices": 1,
+      "confirmed": 0,
+      "receipts": 0
+    },
+    {
+      "step": "recover",
+      "action": "CONFIRMED",
+      "invoice": "SETTLED",
+      "paidMsat": 100000,
+      "booking": "CONFIRMED",
+      "payments": 1,
+      "invoices": 1,
+      "confirmed": 1,
+      "receipts": 1
+    },
+    {
+      "step": "replay",
+      "action": "ALREADY_CONFIRMED",
+      "invoice": "SETTLED",
+      "paidMsat": 100000,
+      "booking": "CONFIRMED",
+      "payments": 1,
+      "invoices": 1,
+      "confirmed": 1,
+      "receipts": 1
+    }
+  ]
+}
