@@ -1,12 +1,21 @@
 {
+  "scenario": "retry",
+  "recoveryTrigger": "guest_retry",
+  "guestRetries": 1,
+  "startupScanned": 0,
+  "processEvidence": {
+    "distinctProcesses": 4,
+    "issuerExitedBeforePayment": true,
+    "replayInFreshProcess": true
+  },
   "network": "regtest",
   "lnd": "0.18.5-beta",
-  "bookingId": "88ce2edf-a809-4b71-a6d3-daac7928d509",
-  "invoiceHash": "6fcddc3342b5f138ffdac5c73b6403e5c10e8e8f6f869e25f1ae7f85dcdc47fd",
+  "bookingId": "39b26a17-7f39-44d3-b196-0210f013433a",
+  "invoiceHash": "654472c05a88e5f0d77552ce4d63d9c7805ee12024a55f5cfde14395f9783ac6",
   "price": 100,
   "slot": "studio-1/14:00",
-  "settleIndex": "3",
-  "settledAt": 1797230938,
+  "settleIndex": "4",
+  "settledAt": 1797233292,
   "frames": [
     {
       "step": "reserve",

@@ -1,0 +1,1062 @@
+<!doctype html>
+<!--
+MIT License
+
+Copyright (c) 2026 Mehmet Emin Mayda
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>The Last Slot | A Lightning booking demo by Mehmet Emin Mayda</title>
+    <meta name="description" content="The guest paid and closed the tab. Predict what happens next, then compare two recorded LND regtest payments. No wallet required." />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --bg: #f6f5ef;
+        --ink: #19271f;
+        --mid: #536458;
+        --rule: #d1d6cc;
+        --green: #baf07d;
+        --gold: #ffbe66;
+        --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+        --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        margin: 0;
+        font: 16px/1.48 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 1090px;
+        margin: auto;
+        padding: 0 38px 30px;
+      }
+      header,
+      footer,
+      .line,
+      .brand,
+      .actions,
+      .mark,
+      .pair {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header {
+        padding: 25px 0 19px;
+        border-bottom: 1px solid var(--rule);
+      }
+      .brand {
+        font-weight: 650;
+        letter-spacing: -0.45px;
+      }
+      .mark {
+        width: 29px;
+        height: 29px;
+        justify-content: center;
+        background: var(--ink);
+        color: var(--green);
+        border-radius: 8px;
+      }
+      small,
+      .eyebrow,
+      code,
+      .count,
+      .trace {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1.3px;
+        text-transform: uppercase;
+      }
+      .muted,
+      small {
+        color: var(--mid);
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid #c6cfc2;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font: 12px var(--mono);
+      }
+      .chip:before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #488648;
+      }
+      .intro {
+        display: flex;
+        gap: 28px;
+        justify-content: space-between;
+        align-items: center;
+        padding: 30px 0 26px;
+      }
+      h1 {
+        font:
+          normal clamp(54px, 7vw, 80px) / 1.04 Georgia,
+          serif;
+        letter-spacing: -0.062em;
+        margin: 0 0 10px;
+      }
+      p {
+        margin: 0;
+      }
+      .intro p {
+        font-size: 18px;
+        line-height: 1.46;
+        color: #445146;
+        max-width: 595px;
+      }
+      .intro svg {
+        width: 200px;
+        flex-shrink: 0;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        border: 0;
+        background: none;
+        touch-action: manipulation;
+      }
+      button:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #6c5fe2;
+        outline-offset: 3px;
+      }
+      nav {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 5px;
+        margin: 4px 0 18px;
+      }
+      nav button {
+        text-align: left;
+        padding: 12px 2px 0;
+        border-top: 3px solid var(--rule);
+        font-size: 14px;
+        font-weight: 570;
+        color: #637064;
+      }
+      nav button:hover {
+        color: #0d2516;
+        border-color: #8aa784;
+      }
+      nav button[aria-current] {
+        border-color: var(--ink);
+        color: var(--ink);
+        font-weight: bold;
+      }
+      nav button.past {
+        border-color: #82ad69;
+      }
+      nav small {
+        font-size: 11px;
+        margin-right: 7px;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: 1.06fr 1fr;
+        border-radius: 19px;
+        overflow: hidden;
+        box-shadow: 0 1px 3px #1421090a;
+        isolation: isolate;
+      }
+      .subject {
+        border: 1px solid var(--rule);
+        border-radius: 19px 0 0 19px;
+        border-right: 0;
+        background: #fffefa;
+        padding: 30px;
+        display: flex;
+        flex-direction: column;
+      }
+      .tag {
+        font: 600 11px/1.5 var(--mono);
+        letter-spacing: 0.7px;
+        background: #edf0e8;
+        border-radius: 5px;
+        padding: 4px 9px;
+      }
+      h2 {
+        margin: 20px 0 10px;
+        font-size: clamp(23px, 2.5vw, 29px);
+        line-height: 1.15;
+        letter-spacing: -1.1px;
+      }
+      #note {
+        font-size: 16px;
+        color: #49564c;
+        line-height: 1.52;
+        min-height: 98px;
+      }
+      .actions {
+        margin-top: auto;
+        padding-top: 21px;
+        justify-content: flex-start;
+      }
+      .actions button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 47px;
+        gap: 11px;
+        border-radius: 9px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      #next {
+        background: var(--ink);
+        color: white;
+        padding: 0 19px;
+        min-width: 180px;
+      }
+      #next:hover {
+        background: #344d3c;
+      }
+      #prev {
+        border: 1px solid var(--rule);
+        width: 47px;
+      }
+      #prev:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      #prev:enabled:hover {
+        background: #f1f3ee;
+      }
+      .panel {
+        background: #192a20;
+        color: #f9fbf6;
+        padding: 30px;
+      }
+      .panel small {
+        color: #b7c6ba;
+      }
+      .panel .eyebrow {
+        color: #c1d8c4;
+      }
+      .unit {
+        border-top: 1px solid #394c3e;
+        padding: 17px 0;
+      }
+      .unit .line {
+        margin-bottom: 5px;
+      }
+      .unit b {
+        font-size: 16px;
+        font-weight: 550;
+      }
+      .panel > .line {
+        margin-bottom: 17px;
+      }
+      .pill {
+        font: 600 12px/1.4 var(--mono);
+        color: #15261c;
+        background: var(--green);
+        padding: 4px 8px;
+        border-radius: 5px;
+      }
+      .wait {
+        background: #f2c47d;
+      }
+      .pending {
+        background: #d6dcd5;
+      }
+      .metrics {
+        padding-top: 17px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-top: 1px solid #394c3e;
+      }
+      .metrics b {
+        display: block;
+        font: 500 26px var(--mono);
+        margin-bottom: 3px;
+      }
+      .metrics small {
+        font: 13px var(--sans);
+      }
+      summary {
+        padding: 18px 0;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 550;
+      }
+      details {
+        border-bottom: 1px solid var(--rule);
+      }
+      .trace {
+        overflow-wrap: anywhere;
+        margin: 0 0 17px;
+        line-height: 1.8;
+        background: #e9ede4;
+        padding: 14px 18px;
+        border-radius: 10px;
+      }
+      footer {
+        padding: 20px 0;
+        font-size: 13px;
+        color: var(--mid);
+        flex-wrap: wrap;
+      }
+      footer strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      footer a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      @media (max-width: 785px) {
+        main {
+          padding: 0 22px 20px;
+        }
+        .intro svg {
+          display: none;
+        }
+        .intro {
+          padding: 22px 0 15px;
+        }
+        nav button {
+          font-size: 12px;
+        }
+        nav small {
+          display: block;
+        }
+        .subject,
+        .panel {
+          padding: 22px;
+        }
+        .actions button {
+          font-size: 14px;
+        }
+        #next {
+          min-width: 0;
+          padding: 0 12px;
+        }
+        .unit b {
+          font-size: 14px;
+        }
+        .unit small {
+          font-size: 11px;
+        }
+      }
+      @media (max-width: 675px) {
+        main {
+          max-width: 510px;
+          padding: 0 16px 10px;
+        }
+        header {
+          padding: 16px 0;
+        }
+        .chip {
+          font-size: 10px;
+          padding: 6px;
+        }
+        .brand {
+          font-size: 13px;
+          gap: 7px;
+        }
+        h1 {
+          font-size: 48px;
+        }
+        .intro p {
+          font-size: 16px;
+        }
+        .board {
+          grid-template-columns: 1fr;
+        }
+        .subject {
+          border-radius: 19px 19px 0 0;
+          border-right: 1px solid var(--rule);
+          padding: 19px;
+        }
+        .panel {
+          padding: 19px;
+        }
+        .unit {
+          padding: 11px 0;
+        }
+        .unit .line {
+          margin-bottom: 1px;
+        }
+        .panel > .line {
+          margin-bottom: 12px;
+        }
+        .metrics {
+          padding-top: 12px;
+        }
+        .metrics b {
+          font-size: 20px;
+        }
+        nav {
+          gap: 3px;
+          margin-bottom: 15px;
+        }
+        nav button {
+          font-size: 11px;
+          padding: 7px 0 0;
+        }
+        nav small {
+          display: none;
+        }
+        #note {
+          min-height: auto;
+          font-size: 15px;
+        }
+        .actions {
+          padding-top: 15px;
+        }
+        h2 {
+          margin-top: 15px;
+        }
+        footer {
+          gap: 6px;
+        }
+        .eyebrow {
+          font-size: 10px;
+        }
+        .line {
+          gap: 4px;
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+      header {
+        padding: 17px 0;
+      }
+      .intro {
+        padding: 19px 0;
+      }
+      h1 {
+        font-size: clamp(48px, 6vw, 66px);
+        margin-bottom: 7px;
+      }
+      .intro p {
+        max-width: 560px;
+      }
+      .intro svg {
+        width: 181px;
+      }
+      .choose,
+      .switch,
+      #choices {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .choose {
+        justify-content: space-between;
+        margin: 0 0 20px;
+        flex-wrap: wrap;
+      }
+      .choose span,
+      #comparison p {
+        font-size: 14px;
+        color: var(--mid);
+      }
+      .switch {
+        background: #e5e9e0;
+        border-radius: 12px;
+        gap: 3px;
+        padding: 4px;
+      }
+      .switch button {
+        border-radius: 9px;
+        font-size: 14px;
+        font-weight: 600;
+        min-height: 38px;
+        padding: 7px 18px;
+      }
+      .switch button[aria-pressed='true'] {
+        background: #192a20;
+        color: #fff;
+      }
+      .switch button[aria-pressed='true']::before {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin: 0 7px 1px 0;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      .switch button:hover:not([aria-pressed='true']),
+      #choices button:hover {
+        background: white;
+      }
+      #choices button {
+        background: #eef1e9;
+        border: 1px solid #ccd5c7;
+        padding: 0 14px;
+      }
+      nav small {
+        display: inline;
+      }
+      .board {
+        grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      }
+      .subject,
+      .panel {
+        padding: 25px 27px;
+      }
+      .unit {
+        padding: 14px 0;
+      }
+      .actions {
+        padding-top: 15px;
+        gap: 9px;
+      }
+      .actions button {
+        min-height: 44px;
+        height: auto;
+      }
+      #prev {
+        flex-shrink: 0;
+      }
+      #next {
+        min-width: 0;
+      }
+      #comparison {
+        margin: 21px 0 6px;
+      }
+      h3 {
+        margin: 0 0 3px;
+        letter-spacing: -0.6px;
+        font-size: 21px;
+      }
+      .comparison {
+        margin-top: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1.12fr 1fr 1fr;
+        gap: 13px;
+        border-bottom: 1px solid var(--rule);
+        padding: 10px 8px;
+        font-size: 14px;
+      }
+      .row.head {
+        border-top: 1px solid var(--rule);
+        background: #e8ede5;
+      }
+      .row > span:first-child {
+        color: var(--mid);
+      }
+      .row > span {
+        overflow-wrap: anywhere;
+      }
+      #trace > div {
+        padding: 2px 0;
+      }
+      @media (max-width: 930px) {
+        .subject,
+        .panel {
+          padding: 20px;
+        }
+        .choose span {
+          font-size: 13px;
+        }
+        #choices button {
+          padding: 0 9px;
+          font-size: 13px;
+        }
+        .unit small {
+          font-size: 11px;
+        }
+        #prev {
+          width: 39px;
+        }
+        .line {
+          gap: 6px;
+        }
+        .unit b {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 785px) {
+        nav small {
+          display: block;
+        }
+        .choose span {
+          width: 100%;
+        }
+      }
+      @media (max-width: 675px) {
+        header {
+          padding: 12px 0;
+        }
+        .board {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        nav small {
+          display: none;
+        }
+        .choose {
+          margin-bottom: 12px;
+        }
+        .choose span {
+          font-size: 12px;
+        }
+        .switch {
+          width: 100%;
+        }
+        .switch button {
+          padding: 7px 4px;
+          font-size: 13px;
+          flex: 1;
+        }
+        .switch button:first-child {
+          flex: 1.35;
+        }
+        .intro p {
+          font-size: 16px;
+        }
+        .intro {
+          padding: 15px 0;
+        }
+        .row {
+          font-size: 12px;
+          gap: 7px;
+          padding: 9px 4px;
+        }
+        .subject,
+        .panel {
+          padding: 17px;
+        }
+        #choices button {
+          padding: 5px 8px;
+        }
+        .unit {
+          padding: 9px 0;
+        }
+        .metrics small {
+          font-size: 12px;
+        }
+        .actions {
+          gap: 7px;
+        }
+        .panel > .line {
+          margin-bottom: 10px;
+        }
+        .tag {
+          font-size: 10px;
+        }
+        #prev {
+          width: 34px;
+        }
+        .chip {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 675px) {
+        nav button, .switch button {
+          min-height: 42px;
+        }
+        .switch button {
+          white-space: normal;
+        }
+        .actions {
+          flex-wrap: wrap;
+        }
+        #choices {
+          min-width: 0;
+          flex: 1;
+        }
+        #choices button {
+          flex: 1;
+          white-space: normal;
+          line-height: 1.25;
+          min-height: 44px;
+        }
+        .unit small {
+          overflow-wrap: anywhere;
+        }
+        .row {
+          grid-template-columns: minmax(0, 1.08fr) repeat(2, minmax(0, 1fr));
+        }
+        .row b {
+          overflow-wrap: anywhere;
+        }
+        footer {
+          line-height: 1.6;
+        }
+      }
+      @media (max-width: 370px) {
+        .switch button {
+          font-size: 12px;
+        }
+        #choices button {
+          font-size: 12px;
+          padding: 4px;
+        }
+        #next {
+          font-size: 13px;
+        }
+        .unit small {
+          font-size: 10px;
+        }
+        .tag {
+          font-size: 9px;
+          padding: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <span class="mark"
+            ><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M14 1 3 14h8l-1 9 11-13h-9z" fill="currentColor" /></svg></span
+          >MaydaLabs
+        </div>
+        <span class="chip">LND regtest · Recorded</span>
+      </header>
+      <section class="intro">
+        <div>
+          <h1>The Last Slot</h1>
+          <p>
+            The guest paid and closed the tab. Who confirms the booking if they never come back?
+          </p>
+        </div>
+        <svg
+          viewBox="0 0 220 135"
+          aria-hidden="true"
+          fill="none"
+          stroke="#19271f"
+          stroke-width="2.3"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path d="M20 29h9m-4-5v10m164 73h12m-6-6v12M7 83h13M181 23l6-9m-16 6 1-10m19 25 11-4" />
+          <g transform="rotate(9 125 70)">
+            <rect x="67" y="25" width="109" height="92" rx="10" fill="#19271f" />
+            <rect x="62" y="20" width="109" height="92" rx="10" fill="#fffefa" />
+            <path d="M62 45h109M84 12v17m64-17v17" />
+            <path
+              d="M77 59h13m12 0h13m11 0h13M77 76h13m12 0h13m11 0h13M77 93h13m12 0h13"
+              stroke="#758c75"
+              stroke-width="5"
+            />
+          </g>
+          <circle cx="153" cy="90" r="33" fill="#baf07d" />
+          <path d="m158 68-21 25h14l-3 19 21-26h-14z" fill="#19271f" />
+          <path d="m33 88-8 6m12 6-5 10M26 75l-14-2" />
+        </svg>
+      </section>
+      <section class="choose" aria-label="Select a recorded run">
+        <div class="switch" role="group" aria-label="Recovery comparison">
+          <button id="restart" aria-pressed="true">Guest never returns</button>
+          <button id="retry" aria-pressed="false">Guest retries</button>
+        </div>
+        <span>Two recorded payments · Switch runs at any step</span>
+      </section>
+      <noscript>Enable JavaScript to step through the replay, or read the <a href="https://github.com/maydalabs/lightning-booking-demo#follow-the-invoice">written walkthrough</a>.</noscript>
+      <nav aria-label="Demo steps"></nav>
+      <div class="board">
+        <section class="subject" aria-live="polite">
+          <div class="line">
+            <span class="eyebrow muted" id="over"></span><span class="tag">14:00 · 100 TEST SATS</span>
+          </div>
+          <h2 id="title"></h2>
+          <p id="note"></p>
+          <div class="actions">
+            <button id="prev" aria-label="Previous step">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path d="M18 10H2m7-7-7 7 7 7" />
+              </svg>
+            </button>
+            <div id="choices" role="group" aria-label="Predict the outcome" hidden>
+              <button id="yes">Yes, it’s free</button>
+              <button id="no">No, it’s held</button>
+            </div>
+            <button id="next">
+              <span id="go"></span
+              ><svg
+                width="17"
+                height="17"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path d="M2 10h16m-7-7 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </section>
+        <section class="panel" aria-label="Recorded system states">
+          <div class="line">
+            <span class="eyebrow">Recorded state</span><small id="counter"></small>
+          </div>
+          <div class="unit">
+            <div class="line"><b>LND invoice</b><span class="pill" id="lnd"></span></div>
+            <small id="hash"></small>
+          </div>
+          <div class="unit">
+            <div class="line"><b>Booking status</b><span class="pill" id="db"></span></div>
+            <small id="ref"></small>
+          </div>
+          <div class="metrics">
+            <div><b id="n1"></b><small>Payments</small></div>
+            <div><b id="n2"></b><small>Confirmed</small></div>
+            <div><b id="n3"></b><small>Receipts</small></div>
+          </div>
+        </section>
+      </div>
+      <section id="comparison" hidden aria-label="Results of both runs">
+        <h3>Same payment problem, two ways to recover</h3>
+        <p>Each run uses its own invoice and booking. The numbers below are per run.</p>
+        <div class="comparison">
+          <div class="row head"><b>Evidence</b><b>Guest never returns</b><b>Guest retries</b></div>
+          <div id="rows"></div>
+        </div>
+      </section>
+      <details>
+        <summary>Inspect the recorded event</summary>
+        <div class="trace" id="trace"></div>
+      </details>
+      <footer>
+        <span
+          ><strong>Mehmet Emin Mayda</strong> &nbsp; · &nbsp;
+          <a href="https://github.com/maydalabs/lightning-booking-demo">Source on GitHub</a></span
+        ><span>Two LND nodes · Simulated outage · No real funds</span>
+      </footer>
+    </main>
+    <script>
+      const runs = {"restart":{"scenario":"restart","network":"regtest","lnd":"0.18.5-beta","bookingId":"d3e4d99f-26b3-4883-928d-c5cbe81e63ab","invoiceHash":"fa4172460867a0cab978f3cd2d2a4f82612f74f66d087a2b47afd952be22abda","price":100,"slot":"studio-1/14:00","settleIndex":"5","settledAt":1797233294,"recoveryTrigger":"startup_scan","guestRetries":0,"startupScanned":1,"frames":[{"step":"reserve","action":"CREATED","invoice":"OPEN","booking":"OPEN","paidMsat":0,"invoices":1,"payments":0,"confirmed":0,"receipts":0},{"step":"disconnect","action":"UPDATE_MISSED","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"compete","action":"TAKEN","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"recover","action":"CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1},{"step":"replay","action":"ALREADY_CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1}],"processEvidence":{"issuerExitedBeforePayment":true,"replayInFreshProcess":true,"distinctProcesses":4}},"retry":{"scenario":"retry","network":"regtest","lnd":"0.18.5-beta","bookingId":"39b26a17-7f39-44d3-b196-0210f013433a","invoiceHash":"654472c05a88e5f0d77552ce4d63d9c7805ee12024a55f5cfde14395f9783ac6","price":100,"slot":"studio-1/14:00","settleIndex":"4","settledAt":1797233292,"recoveryTrigger":"guest_retry","guestRetries":1,"startupScanned":0,"frames":[{"step":"reserve","action":"CREATED","invoice":"OPEN","booking":"OPEN","paidMsat":0,"invoices":1,"payments":0,"confirmed":0,"receipts":0},{"step":"disconnect","action":"UPDATE_MISSED","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"compete","action":"TAKEN","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"recover","action":"CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1},{"step":"replay","action":"ALREADY_CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1}],"processEvidence":{"issuerExitedBeforePayment":true,"replayInFreshProcess":true,"distinctProcesses":4}}}
+      const $ = (s) => document.getElementById(s)
+      const stages = ['Reserve', 'Pay', 'Compete', 'Recover', 'Replay']
+      let mode = 'restart'
+      let index = 0
+      let guess = ''
+      function explain(i, auto) {
+        const verdict = guess === 'held' ? 'Right. ' : guess === 'free' ? 'It’s tempting, but ' : ''
+        return [
+          [
+            'Guest A',
+            'One spot left at 2 pm',
+            'A guest reserves a studio. The app saves the booking and its invoice hash. The process that issued the invoice exits. The merchant’s Lightning node (LND) stays online.',
+            'Watch the payment',
+          ],
+          [
+            'Your prediction',
+            'Can Guest B take the slot?',
+            (auto ? 'Guest A paid and closed the tab. ' : 'Guest A paid, but the page timed out. ') +
+              'LND says SETTLED. The app missed the update and its record still says OPEN. A second guest wants the same time. What will the app do?',
+            '',
+          ],
+          [
+            'Guest B',
+            'The slot is still held',
+            verdict +
+              (guess === 'free' ? 'the' : 'The') +
+              ' word OPEN means the app is waiting for payment evidence. A separate booking request finds the slot is still held. Guest B is turned away before recovery starts. ' +
+              (auto ? 'Guest A never comes back.' : 'This time Guest A comes back to check.'),
+            auto ? 'Restart the service' : 'Retry as Guest A',
+          ],
+          auto
+            ? [
+                'Service startup',
+                'No guest request needed',
+                'A new process starts with just the database path. It finds the open booking, asks the merchant’s node about the saved invoice hash and verifies the amount paid. It saves the receipt and confirms the slot in one transaction.',
+                'Restart & replay',
+              ]
+            : [
+                'Guest A returns',
+                'The retry finds the payment',
+                'Guest A’s retry uses the original request key. The app finds the booking, verifies the same invoice hash and paid amount with the merchant’s node, then confirms the slot and saves one receipt. The wallet never pays again.',
+                'Restart & replay',
+              ],
+          [
+            'Same settlement, second check',
+            'One payment. One receipt.',
+            'After another restart the app looks up the same settled invoice again. It finds the existing confirmation and leaves the booking and receipt unchanged. The guest’s node independently shows one successful payment for this invoice.',
+            'Start again',
+          ],
+        ][i]
+      }
+      function show(idx) {
+        index = idx
+        const run = runs[mode],
+          f = run.frames[idx]
+        const [over, title, note, go] = explain(idx, mode === 'restart')
+        for (const [k, v] of Object.entries({
+          over,
+          title,
+          note,
+          go,
+          counter: '0' + (idx + 1) + ' / 05',
+          lnd: f.invoice,
+          db: f.booking,
+          hash: 'Hash  ' + run.invoiceHash.slice(0, 14) + '…' + run.invoiceHash.slice(-6),
+          ref: 'ID    ' + run.bookingId.slice(0, 18) + '…',
+          n1: f.payments,
+          n2: f.confirmed,
+          n3: f.receipts,
+        }))
+          $(k).textContent = v
+        $('prev').disabled = idx === 0
+        $('choices').hidden = idx !== 1
+        $('next').hidden = idx === 1
+        $('comparison').hidden = idx !== 4
+        for (const key of ['restart', 'retry'])
+          $(key).setAttribute('aria-pressed', String(key === mode))
+        $('lnd').className = 'pill' + (f.invoice === 'OPEN' ? ' pending' : '')
+        $('db').className =
+          'pill' + (f.booking === 'OPEN' ? (f.payments ? ' wait' : ' pending') : '')
+        document.querySelectorAll('nav button').forEach((b, k) => {
+          if (k === idx) b.setAttribute('aria-current', 'step')
+          else b.removeAttribute('aria-current')
+          b.className = k < idx ? 'past' : ''
+        })
+        const details = [
+          'LND ' +
+            run.lnd +
+            ' · ' +
+            run.network +
+            ' · ' +
+            (mode === 'restart' ? 'Guest never returns' : 'Guest retries'),
+          'Booking ID  ' + run.bookingId,
+          'Payment hash  ' + run.invoiceHash,
+          'Invoice  ' + f.invoice + ' · ' + run.price + ' sats requested · ' + f.paidMsat + ' msat received',
+          'Action  ' + f.action,
+          'Invoices  ' +
+            f.invoices +
+            ' · Payments  ' +
+            f.payments +
+            ' · Confirmed  ' +
+            f.confirmed +
+            ' · Receipts  ' +
+            f.receipts,
+        ]
+        if (f.paidMsat) details.push('LND settlement index  ' + run.settleIndex)
+        if (idx >= 3)
+          details.push(
+            'Trigger  ' +
+              run.recoveryTrigger +
+              ' · Guest retries  ' +
+              run.guestRetries +
+              ' · Open bookings scanned at startup  ' +
+              run.startupScanned,
+          )
+        if (idx === 4)
+          details.push(
+            'Distinct processes in this run  ' +
+              run.processEvidence.distinctProcesses +
+              ' · Replay in fresh process  ' +
+              (run.processEvidence.replayInFreshProcess ? 'yes' : 'no'),
+          )
+        $('trace').replaceChildren(
+          ...details.map((txt) => {
+            const d = document.createElement('div')
+            d.textContent = txt
+            return d
+          }),
+        )
+      }
+      function move(idx) {
+        guess = ''
+        show(idx)
+        if (idx === 1) $('yes').focus({ preventScroll: true })
+      }
+      for (const key of ['restart', 'retry'])
+        $(key).onclick = () => {
+          mode = key
+          move(index)
+        }
+      stages.forEach((label, k) => {
+        const b = document.createElement('button'),
+          n = document.createElement('small')
+        n.textContent = '0' + (k + 1)
+        b.append(n, ' ' + label)
+        b.onclick = () => move(k)
+        document.querySelector('nav').append(b)
+      })
+      for (const [id, result] of [
+        ['yes', 'free'],
+        ['no', 'held'],
+      ]) {
+        $(id).onclick = () => {
+          guess = result
+          show(2)
+          $('next').focus({ preventScroll: true })
+        }
+      }
+      $('prev').onclick = () => move(Math.max(0, index - 1))
+      $('next').onclick = () => move((index + 1) % stages.length)
+      for (const [label, read] of [
+        [
+          'What triggers recovery?',
+          (r) =>
+            r.recoveryTrigger === 'startup_scan'
+              ? 'Startup scans open bookings'
+              : 'Guest repeats the request',
+        ],
+        ['Guest retries', (r) => r.guestRetries],
+        [
+          'Payments / bookings / receipts',
+          (r) => [r.frames[4].payments, r.frames[4].confirmed, r.frames[4].receipts].join(' / '),
+        ],
+        ['Invoice hash', (r) => r.invoiceHash.slice(0, 12) + '…'],
+      ]) {
+        const row = document.createElement('div')
+        row.className = 'row'
+        for (const v of [label, read(runs.restart), read(runs.retry)]) {
+          const cell = document.createElement('span')
+          cell.textContent = v
+          row.append(cell)
+        }
+        $('rows').append(row)
+      }
+      show(0)
+    </script>
+  </body>
+</html>

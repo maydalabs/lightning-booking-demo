@@ -1,50 +1,69 @@
-# The last slot
+# The Last Slot
 
-A guest pays for the last studio slot over Lightning. Their page times out. Someone else tries to book it. Who gets the slot?
+**The guest paid and closed the tab. Who confirms the booking if they never come back?**
 
-**The first guest keeps it.** The booking service holds the slot before issuing an invoice. When the guest retries, it asks the merchant’s LND node about that exact invoice. It can recover the booking without asking the guest to pay again.
+**[Try the interactive replay →](https://maydalabs.github.io/lightning-booking-demo/)** · [View the startup trace](examples/restart.json) · [View the retry trace](examples/run.json)
 
-### Try the replay
+A booking app loses track of a payment. You decide if the next guest gets the slot. Compare two recorded LND regtest payments, one recovered on startup and one on a guest retry. The outage is simulated. No login, wallet or real funds are needed.
 
-[Download the demo ZIP](https://github.com/maydalabs/lightning-booking-demo/archive/refs/heads/main.zip), unzip it and open **The-Last-Slot.html**. Click through five steps to compare the merchant’s invoice with the booking database. The replay runs offline and uses a [recorded regtest run](examples/run.json). Clicking the buttons never initiates payments.
+For offline use, download [The-Last-Slot.html](The-Last-Slot.html) and open it in a browser. It includes the two recordings, illustrations and code in one file.
 
-| Action | Merchant LND | Booking database | Successful payments | Receipts |
-| --- | --- | --- | ---: | ---: |
-| Hold the slot and issue an invoice | OPEN | OPEN | 0 | 0 |
-| Pay 100 test sats while the app is disconnected | SETTLED | OPEN | 1 | 0 |
-| A second guest tries to reserve the slot | SETTLED | OPEN | 1 | 0 |
-| The original guest retries | SETTLED | CONFIRMED | 1 | 1 |
-| Reopen the database and process the same settlement again | SETTLED | CONFIRMED | 1 | 1 |
+### Try it before reading on
 
-The second row is the interesting one. Both systems are telling the truth. The invoice is paid, and the app hasn't recorded that fact yet. Releasing the slot on a browser timeout could give a paid reservation to somebody else.
+Select **Guest never returns** and press **Watch the payment**. The guest’s wallet has paid 100 test sats. The merchant’s Lightning node (LND) says `SETTLED`. The booking still says `OPEN`.
 
-### Run the experiment
+A second guest asks for 2 pm. Would you let them book it? Pick an answer in the replay, then step through **Recover** and **Replay**. Switch to **Guest retries** at any step to compare two independent runs.
 
-Use Node.js 22.18+ with built-in TypeScript and SQLite support. No npm install step is needed. The unit tests run locally without a node or network connection.
+<details>
+<summary>Reveal what happens to Guest B</summary>
+
+`OPEN` describes the first guest’s reservation. It means “waiting for evidence of payment.” The slot already has an owner. A unique SQLite index allows only one active reservation per slot, so the competing request returns `TAKEN` before anyone looks up the payment for recovery.
+
+</details>
+
+### Follow the invoice
+
+1. **Reserve first.** Save the slot, request key and price in SQLite. Issue one invoice and persist its payment hash. The issuing process exits before the guest pays.
+2. **Ask the merchant.** Start a fresh process. Find the booking using one of the two triggers below. Use its stored hash to query the merchant’s LND node. Compare the hash and invoice value, then require `SETTLED`, exactly 100,000 millisatoshis paid and valid settlement metadata.
+3. **Commit once.** Recheck the booking in a write transaction. Insert a receipt and confirm the booking together. Start another process and feed the same settlement back in. It returns `ALREADY_CONFIRMED` and leaves both rows unchanged.
+
+| Recovery path | How the process finds the booking | Original guest retries | Final payments / confirmed bookings / receipts |
+| --- | --- | ---: | --- |
+| [Guest never returns](examples/restart.json) | Startup gets only the SQLite file path, scans open rows and finds one | 0 | 1 / 1 / 1 |
+| [Guest retries](examples/run.json) | A repeated request carries the original request key | 1 | 1 / 1 / 1 |
+
+**Try breaking it.** What if the merchant node is unavailable? The scan leaves the booking open and the slot held. An invoice that is still `OPEN` or `ACCEPTED` also stays pending. Only a matching issuer cancellation frees the slot. [The tests](test/booking.test.ts) exercise those cases with controlled lookup results, plus a race for the slot and a failed receipt transaction.
+
+### Reproduce the runs
+
+Node.js 22.18+ includes the TypeScript and SQLite support used here. No npm install is needed.
 
 ```sh
 npm test
 npm run render
 ```
 
-For a new payment, use macOS or Linux with Bash, Python 3, jq, curl and tar. [Setup details and checksums](docs/regtest.md). The first start downloads pinned Bitcoin Core and LND binaries, mines local test funds and opens a private channel. The scripts use dedicated directories, loopback listeners and regtest only.
+The first command runs local tests. The second validates the saved traces and rebuilds both the offline file and the identical GitHub Pages entry point in `docs/index.html` without paying anything.
+
+For fresh settlements, follow the [regtest setup](docs/regtest.md) on macOS or Linux. The first start downloads pinned Bitcoin Core and LND binaries and creates an isolated test channel.
 
 ```sh
-scripts/regtest.sh start
-npm run demo
-scripts/regtest.sh stop
+(
+  set -e
+  trap 'scripts/regtest.sh stop' EXIT
+  scripts/regtest.sh start
+  npm run demo
+)
 ```
 
-Each run generates a new SQLite database, verifies the guest payment against LND and overwrites the example trace and HTML after the checks pass. Stop the nodes even if a check fails. Keep the ignored .regtest directory private.
+Each scenario uses its own database, booking and invoice. The [harness](src/demo.ts) waits for each of four [booking processes](src/booking-process.ts) to exit, reads SQLite without writing, and [checks both LND ledgers](src/lnd.ts). Each run produces new hashes and times. Successful runs replace the two sanitized traces and HTML. Keep `.regtest/` private.
 
-### Follow the code
+### Where the experiment ends
 
-- [LND integration](src/demo.ts) creates an invoice, checks its destination and price on the guest node, pays it and looks up settlement by payment hash on the merchant node. The guest node independently counts successful payments for that hash.
-- [Reservation logic](src/booking.ts) enforces one active owner per slot with a partial unique index. Reusing a request key returns the original booking. A single transaction writes the receipt and changes the booking status. A duplicate settlement leaves both alone.
-- [Tests](test/booking.test.ts) cover two workers racing for a slot, cancellation, mismatched amounts, stale updates, duplicate delivery and a forced failure halfway through confirmation.
+Two real LND nodes settle test payments on regtest. The outage is staged by exiting the booking process. The closed tab means the harness makes no return request from Guest A in the startup run. Guest B uses a separate reservation handler that does no recovery. Replay re-reads the settlement from LND. There is no live event subscription or browser crash test.
 
-### What this establishes
+[Startup recovery](src/booking.ts) scans once. If a lookup fails, a later scan is needed. A crash before the invoice hash is saved can leave an unresolved hold. A production service would also need a policy for those holds, repeat checks and alerts. This example uses fictional appointments and no real funds.
 
-Two real LND nodes exchange regtest sats. The outage is simulated by closing the booking database connection during payment and intentionally skipping reconciliation until retry. The second guest is a second reservation request. Only the first guest needs a wallet.
+### Credits and license
 
-This is a focused failure-recovery example. It relies on a retry to reconcile and assumes trusted request keys. A production service would need authenticated guests, a durable invoice-creation workflow for crashes before the hash is stored, background reconciliation, and a cancellation policy for abandoned holds. Only an issuer-confirmed cancellation releases a slot in this example. Unexpected amounts require review.
+Mehmet Emin Mayda, MaydaLabs. Built and tested with Codex. The standalone demo is available under the [MIT License](LICENSE). The setup script downloads Bitcoin Core and LND separately for local testing. Their binaries are not part of this repository.

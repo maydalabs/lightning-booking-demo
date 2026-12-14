@@ -1,137 +1,149 @@
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { strict as check } from 'node:assert'
-import { Bookings, PRICE, SLOT, type InvoiceView } from './booking.ts'
+import { PRICE, SLOT } from './booking.ts'
+import { info, invoiceView, observeLedgers, pay } from './lnd.ts'
 import { render } from './render.ts'
 
 process.chdir(join(import.meta.dirname, '..'))
 process.umask(0o077)
-type Side = 'merchant' | 'guest'
-function cli(side: Side, ...args: string[]) {
-  // Restrict the subprocess to the isolated nodes provisioned by this repo.
-  try {
-    return execFileSync('./scripts/regtest.sh', [side, ...args], {
-      timeout: 30000,
-      encoding: 'utf8',
-      maxBuffer: 4 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-  } catch {
-    throw new Error(side + ' ' + args[0] + ' failed. Check scripts/regtest.sh status.')
-  }
-}
-const info = (side: Side) => {
-  const node = JSON.parse(cli(side, 'getinfo'))
-  check.equal(node.chains.length, 1)
-  check.equal(node.chains[0].chain, 'bitcoin')
-  check.equal(node.chains[0].network, 'regtest', 'Only regtest nodes are allowed')
-  check.equal(node.synced_to_chain, true)
-  check.ok(Number(node.num_active_channels) >= 1, 'No active regtest channel')
-  return { version: String(node.version).split(' ')[0], key: node.identity_pubkey }
-}
-function invoiceView(hash: string): InvoiceView {
-  const invoice = JSON.parse(cli('merchant', 'lookupinvoice', hash))
-  check.equal(invoice.r_hash, hash)
-  return {
-    hash,
-    state: invoice.state,
-    valueMsat: Number(invoice.value_msat),
-    paidMsat: Number(invoice.amt_paid_msat ?? 0),
-    settleIndex: String(invoice.settle_index ?? 0),
-    settledAt: Number(invoice.settle_date ?? 0),
-  }
-}
-function countPayments(hash: string) {
-  const rows = JSON.parse(cli('guest', 'listpayments')).payments
-  return rows.filter(
-    (p: { payment_hash: string; status: string }) =>
-      p.payment_hash === hash && p.status === 'SUCCEEDED',
-  ).length
-}
-const merchant = info('merchant'),
-  guest = info('guest')
-check.notEqual(merchant.key, guest.key)
+const merchant = info('merchant')
+check.notEqual(merchant.key, info('guest').key)
 mkdirSync('.tmp', { recursive: true })
-const run = mkdtempSync('.tmp/run-')
-const path = join(run, 'booking.sqlite')
-let store = new Bookings(path)
-try {
-  const start = store.reserve(SLOT, 'guest-a')
-  check.equal(start.result, 'CREATED')
-  const id = start.booking!.id
-  const invoice = JSON.parse(
-    cli('merchant', 'addinvoice', '--amt=' + PRICE, '--memo=Studio booking ' + id, '--expiry=600'),
-  )
-  const hash = invoice.r_hash
-  check.match(hash, /^[0-9a-f]{64}$/)
-  check.match(invoice.payment_request, /^lnbcrt[0-9]/)
-  const decoded = JSON.parse(cli('guest', 'decodepayreq', invoice.payment_request))
-  check.equal(decoded.payment_hash, hash)
-  check.equal(decoded.destination, merchant.key)
-  check.equal(Number(decoded.num_msat), PRICE * 1000)
-  store.attachInvoice(id, hash)
-  const open = invoiceView(hash)
-  check.equal(open.state, 'OPEN')
-  check.equal(store.reconcile(id, open), 'PENDING')
-  const frames: object[] = []
-  function record(step: string, view: InvoiceView, action: string, expectedPayments: number) {
-    const payments = countPayments(hash)
-    check.equal(payments, expectedPayments)
-    frames.push({
-      step,
-      action,
-      invoice: view.state,
-      paidMsat: view.paidMsat,
-      booking: store.get(id).status,
-      payments,
-      ...store.counts(),
-    })
-    console.log(step, view.state, store.get(id).status, action)
+
+// The harness is an observer and wallet driver. Only booking-process.ts may write
+// reservations. A read-only snapshot cannot trigger the recovery being measured.
+function snapshot(file: string) {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    const bookings = db.prepare('SELECT * FROM bookings').all()
+    check.equal(bookings.length, 1)
+    const receipts = db.prepare('SELECT * FROM receipts').all()
+    return { booking: bookings[0], receipts }
+  } finally {
+    db.close()
   }
-  record('reserve', open, 'CREATED', 0)
-  // Close the application database connection before the wallet pays.
-  // This intentionally simulates missing the payment notification.
-  store.close()
-  cli('guest', 'payinvoice', '-f', '--json', '--timeout=10s', invoice.payment_request)
-  const paid = invoiceView(hash)
-  check.equal(paid.state, 'SETTLED')
-  check.equal(paid.paidMsat, PRICE * 1000)
-  store = new Bookings(path)
-  check.equal(store.get(id).status, 'OPEN')
-  record('disconnect', paid, 'UPDATE_MISSED', 1)
-  const rival = store.reserve(SLOT, 'guest-b')
-  check.equal(rival.result, 'TAKEN')
-  record('compete', paid, rival.result, 1)
-  const retry = store.reserve(SLOT, 'guest-a')
-  check.equal(retry.result, 'REPLAY')
-  check.equal(retry.booking?.id, id)
-  const restored = invoiceView(retry.booking!.invoice!)
-  const recovery = store.reconcile(id, restored)
-  check.equal(recovery, 'CONFIRMED')
-  record('recover', restored, recovery, 1)
-  store.close()
-  store = new Bookings(path)
-  const replay = invoiceView(hash)
-  const again = store.reconcile(id, replay)
-  check.equal(again, 'ALREADY_CONFIRMED')
-  check.equal(store.reserve(SLOT, 'guest-b').result, 'TAKEN')
-  check.deepEqual(store.counts(), { invoices: 1, confirmed: 1, receipts: 1 })
-  record('replay', replay, again, 1)
-  const trace = {
-    network: 'regtest',
-    lnd: merchant.version,
-    bookingId: id,
-    invoiceHash: hash,
-    price: PRICE,
-    slot: SLOT,
-    settleIndex: paid.settleIndex,
-    settledAt: paid.settledAt,
-    frames,
-  }
-  writeFileSync('examples/run.json', JSON.stringify(trace, null, 2) + '\n')
-  render()
-} finally {
-  if (store.db.isOpen) store.close()
-  rmSync(run, { recursive: true, force: true })
 }
+
+type Scenario = 'retry' | 'restart'
+type Command = 'issue' | 'compete' | 'retry' | 'replay'
+function run(scenario: Scenario) {
+  const dir = mkdtempSync('.tmp/run-')
+  const file = join(dir, 'booking.sqlite')
+  const ledger = observeLedgers()
+  const processes = new Set<number>()
+  let guestRetries = 0
+
+  function app(command?: Command) {
+    const args = ['--experimental-strip-types', 'src/booking-process.ts', file]
+    if (command) args.push(command)
+    const child = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 90000 })
+    if (child.error) throw child.error
+    check.equal(child.status, 0, 'Booking process failed: ' + child.stderr)
+    check.ok(child.pid > 0 && !processes.has(child.pid))
+    processes.add(child.pid)
+    if (command === 'retry') guestRetries++
+    // spawnSync has waited for the process to exit. Only the harness and LND
+    // remain between calls. Child output stays private, especially the invoice.
+    return JSON.parse(child.stdout)
+  }
+
+  try {
+    const { id, hash, request, action } = app('issue')
+    const issuerExitedBeforePayment = processes.size === 1
+    check.equal(action, 'CREATED')
+    const frames: object[] = []
+    function record(step: string, action: string, paid: boolean, confirmed: boolean) {
+      const invoice = invoiceView(hash)
+      check.equal(invoice.hash, hash)
+      check.equal(invoice.valueMsat, PRICE * 1000)
+      check.equal(invoice.state, paid ? 'SETTLED' : 'OPEN')
+      check.equal(invoice.paidMsat, paid ? PRICE * 1000 : 0)
+      const { invoices, payments } = ledger(hash, paid ? 1 : 0)
+      const { booking, receipts } = snapshot(file)
+      check.equal(booking.id, id)
+      check.equal(booking.invoice, hash)
+      check.equal(booking.slot, SLOT)
+      check.equal(booking.status, confirmed ? 'CONFIRMED' : 'OPEN')
+      check.equal(receipts.length, Number(confirmed))
+      if (confirmed) {
+        check.equal(receipts[0].booking, booking.id)
+        check.equal(receipts[0].invoice, hash)
+        check.equal(receipts[0].paid_msat, invoice.paidMsat)
+        check.equal(receipts[0].settle_index, invoice.settleIndex)
+        check.equal(receipts[0].settled_at, invoice.settledAt)
+      }
+      frames.push({
+        step,
+        action,
+        invoice: invoice.state,
+        paidMsat: invoice.paidMsat,
+        booking: booking.status,
+        payments,
+        invoices,
+        confirmed: Number(booking.status === 'CONFIRMED'),
+        receipts: receipts.length,
+      })
+      console.log(scenario, step, invoice.state, booking.status, action)
+      return invoice
+    }
+    record('reserve', action, false, false)
+    pay(request, hash, merchant.key, PRICE)
+    const paid = record('disconnect', 'UPDATE_MISSED', true, false)
+
+    const rival = app('compete')
+    check.equal(rival.action, 'TAKEN')
+    record('compete', rival.action, true, false)
+
+    // With a closed tab, the only application input is the persisted file path.
+    const recovery = scenario === 'restart' ? app() : app('retry')
+    const startupScanned = recovery.scan?.length ?? 0
+    check.equal(startupScanned, scenario === 'restart' ? 1 : 0)
+    check.equal(guestRetries, scenario === 'restart' ? 0 : 1)
+    const result = recovery.scan?.[0] ?? recovery
+    check.equal(result.id, id)
+    check.equal(result.action, 'CONFIRMED')
+    check.deepEqual(record('recover', result.action, true, true), paid)
+    const before = snapshot(file)
+
+    const replay = app('replay')
+    check.equal(replay.id, id)
+    check.equal(replay.action, 'ALREADY_CONFIRMED')
+    check.deepEqual(record('replay', replay.action, true, true), paid)
+    check.deepEqual(snapshot(file), before)
+    check.equal(processes.size, 4)
+    return {
+      scenario,
+      recoveryTrigger: startupScanned ? 'startup_scan' : 'guest_retry',
+      guestRetries,
+      startupScanned,
+      processEvidence: {
+        distinctProcesses: processes.size,
+        issuerExitedBeforePayment,
+        replayInFreshProcess: processes.size === 4,
+      },
+      network: 'regtest',
+      lnd: merchant.version,
+      bookingId: id,
+      invoiceHash: hash,
+      price: PRICE,
+      slot: SLOT,
+      settleIndex: paid.settleIndex,
+      settledAt: paid.settledAt,
+      frames,
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const retry = run('retry')
+const restart = run('restart')
+check.notEqual(retry.bookingId, restart.bookingId)
+check.notEqual(retry.invoiceHash, restart.invoiceHash)
+check.notEqual(retry.settleIndex, restart.settleIndex)
+writeFileSync('examples/run.json', JSON.stringify(retry, null, 2) + '\n')
+writeFileSync('examples/restart.json', JSON.stringify(restart, null, 2) + '\n')
+render()

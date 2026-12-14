@@ -138,3 +138,94 @@ test(
     assert.deepEqual(results.sort(), ['CREATED', 'TAKEN'])
   },
 )
+
+test('a fresh startup scans the original invoice without a guest retry', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'last-slot-startup-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'app.sqlite')
+  const { db, id } = start(path)
+  db.close()
+  const rival = new Bookings(path)
+  assert.equal(rival.reserve(SLOT, 'B').result, 'TAKEN')
+  assert.equal(rival.get(id).status, 'OPEN')
+  rival.close()
+  const startup = new Bookings(path)
+  const hashes: string[] = []
+  const result = startup.scanOutstanding((hash) => {
+    hashes.push(hash)
+    return paid
+  })
+  assert.deepEqual(hashes, [paid.hash])
+  assert.deepEqual(result, [{ id, action: 'CONFIRMED' }])
+  const receipt = startup.db.prepare('SELECT * FROM receipts').get()
+  startup.close()
+  const replay = new Bookings(path)
+  assert.deepEqual(replay.scanOutstanding(() => paid), [])
+  assert.equal(replay.reconcile(id, paid), 'ALREADY_CONFIRMED')
+  assert.deepEqual(replay.db.prepare('SELECT * FROM receipts').get(), receipt)
+  assert.deepEqual(replay.counts(), { invoices: 1, confirmed: 1, receipts: 1 })
+  replay.close()
+})
+
+test('an unreachable issuer leaves the hold intact and the next scan can recover', () => {
+  const { db, id } = start()
+  const result = db.scanOutstanding(() => {
+    throw new Error('Merchant unavailable')
+  })
+  assert.deepEqual(result, [{ id, action: 'UNAVAILABLE' }])
+  assert.equal(db.reserve(SLOT, 'B').result, 'TAKEN')
+  assert.equal(db.get(id).status, 'OPEN')
+  assert.deepEqual(db.counts(), { invoices: 1, confirmed: 0, receipts: 0 })
+  assert.deepEqual(db.scanOutstanding(() => paid), [{ id, action: 'CONFIRMED' }])
+  db.close()
+})
+
+test('startup waits for issuer settlement or cancellation, even after repeated scans', () => {
+  const { db, id } = start()
+  for (const state of ['OPEN', 'ACCEPTED']) {
+    const result = db.scanOutstanding(() => ({ ...paid, state, paidMsat: 0 }))
+    assert.deepEqual(result, [{ id, action: 'PENDING' }])
+    assert.equal(db.reserve(SLOT, 'B').result, 'TAKEN')
+    assert.equal(db.counts().receipts, 0)
+  }
+  db.scanOutstanding(() => ({ ...paid, state: 'CANCELED', paidMsat: 0 }))
+  assert.equal(db.reserve(SLOT, 'B').result, 'CREATED')
+  // Canceled invoices and holds without an invoice are outside the scan.
+  assert.deepEqual(db.scanOutstanding(() => paid), [])
+  db.close()
+})
+
+test('a bad invoice is isolated and cannot block or confirm a different reservation', () => {
+  const { db, id } = start()
+  const other = db.reserve('studio-2/14:00', 'B').booking!.id
+  const otherHash = 'cd'.repeat(32)
+  db.attachInvoice(other, otherHash)
+  const result = db.scanOutstanding(() => ({ ...paid, hash: otherHash }))
+  assert.deepEqual(result, [
+    { id, action: 'REVIEW' },
+    { id: other, action: 'CONFIRMED' },
+  ])
+  for (const fields of [{ valueMsat: 1 }, { paidMsat: 1 }, { settledAt: 0 }, { settleIndex: '0' }]) {
+    const again = db.scanOutstanding(() => ({ ...paid, ...fields }))
+    assert.deepEqual(again, [{ id, action: 'REVIEW' }])
+  }
+  assert.equal(db.get(id).status, 'OPEN')
+  assert.deepEqual(db.counts(), { invoices: 2, confirmed: 1, receipts: 1 })
+  db.close()
+})
+
+test('startup rechecks persisted state when another worker confirms during lookup', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'last-slot-lookup-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'app.sqlite')
+  const { db, id } = start(path)
+  const other = new Bookings(path)
+  const result = db.scanOutstanding(() => {
+    assert.equal(other.reconcile(id, paid), 'CONFIRMED')
+    return paid
+  })
+  assert.deepEqual(result, [{ id, action: 'ALREADY_CONFIRMED' }])
+  assert.deepEqual(db.counts(), { invoices: 1, confirmed: 1, receipts: 1 })
+  other.close()
+  db.close()
+})

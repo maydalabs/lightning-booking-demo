@@ -1,4 +1,27 @@
 <!doctype html>
+<!--
+MIT License
+
+Copyright (c) 2026 Mehmet Emin Mayda
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -7,7 +30,8 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"
     />
-    <title>The last slot | An LND booking demo by Mehmet Emin Mayda</title>
+    <title>The Last Slot | A Lightning booking demo by Mehmet Emin Mayda</title>
+    <meta name="description" content="The guest paid and closed the tab. Predict what happens next, then compare two recorded LND regtest payments. No wallet required." />
     <style>
       * {
         box-sizing: border-box;
@@ -433,6 +457,288 @@
           gap: 4px;
         }
       }
+      [hidden] {
+        display: none !important;
+      }
+      header {
+        padding: 17px 0;
+      }
+      .intro {
+        padding: 19px 0;
+      }
+      h1 {
+        font-size: clamp(48px, 6vw, 66px);
+        margin-bottom: 7px;
+      }
+      .intro p {
+        max-width: 560px;
+      }
+      .intro svg {
+        width: 181px;
+      }
+      .choose,
+      .switch,
+      #choices {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .choose {
+        justify-content: space-between;
+        margin: 0 0 20px;
+        flex-wrap: wrap;
+      }
+      .choose span,
+      #comparison p {
+        font-size: 14px;
+        color: var(--mid);
+      }
+      .switch {
+        background: #e5e9e0;
+        border-radius: 12px;
+        gap: 3px;
+        padding: 4px;
+      }
+      .switch button {
+        border-radius: 9px;
+        font-size: 14px;
+        font-weight: 600;
+        min-height: 38px;
+        padding: 7px 18px;
+      }
+      .switch button[aria-pressed='true'] {
+        background: #192a20;
+        color: #fff;
+      }
+      .switch button[aria-pressed='true']::before {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin: 0 7px 1px 0;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      .switch button:hover:not([aria-pressed='true']),
+      #choices button:hover {
+        background: white;
+      }
+      #choices button {
+        background: #eef1e9;
+        border: 1px solid #ccd5c7;
+        padding: 0 14px;
+      }
+      nav small {
+        display: inline;
+      }
+      .board {
+        grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      }
+      .subject,
+      .panel {
+        padding: 25px 27px;
+      }
+      .unit {
+        padding: 14px 0;
+      }
+      .actions {
+        padding-top: 15px;
+        gap: 9px;
+      }
+      .actions button {
+        min-height: 44px;
+        height: auto;
+      }
+      #prev {
+        flex-shrink: 0;
+      }
+      #next {
+        min-width: 0;
+      }
+      #comparison {
+        margin: 21px 0 6px;
+      }
+      h3 {
+        margin: 0 0 3px;
+        letter-spacing: -0.6px;
+        font-size: 21px;
+      }
+      .comparison {
+        margin-top: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1.12fr 1fr 1fr;
+        gap: 13px;
+        border-bottom: 1px solid var(--rule);
+        padding: 10px 8px;
+        font-size: 14px;
+      }
+      .row.head {
+        border-top: 1px solid var(--rule);
+        background: #e8ede5;
+      }
+      .row > span:first-child {
+        color: var(--mid);
+      }
+      .row > span {
+        overflow-wrap: anywhere;
+      }
+      #trace > div {
+        padding: 2px 0;
+      }
+      @media (max-width: 930px) {
+        .subject,
+        .panel {
+          padding: 20px;
+        }
+        .choose span {
+          font-size: 13px;
+        }
+        #choices button {
+          padding: 0 9px;
+          font-size: 13px;
+        }
+        .unit small {
+          font-size: 11px;
+        }
+        #prev {
+          width: 39px;
+        }
+        .line {
+          gap: 6px;
+        }
+        .unit b {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 785px) {
+        nav small {
+          display: block;
+        }
+        .choose span {
+          width: 100%;
+        }
+      }
+      @media (max-width: 675px) {
+        header {
+          padding: 12px 0;
+        }
+        .board {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        nav small {
+          display: none;
+        }
+        .choose {
+          margin-bottom: 12px;
+        }
+        .choose span {
+          font-size: 12px;
+        }
+        .switch {
+          width: 100%;
+        }
+        .switch button {
+          padding: 7px 4px;
+          font-size: 13px;
+          flex: 1;
+        }
+        .switch button:first-child {
+          flex: 1.35;
+        }
+        .intro p {
+          font-size: 16px;
+        }
+        .intro {
+          padding: 15px 0;
+        }
+        .row {
+          font-size: 12px;
+          gap: 7px;
+          padding: 9px 4px;
+        }
+        .subject,
+        .panel {
+          padding: 17px;
+        }
+        #choices button {
+          padding: 5px 8px;
+        }
+        .unit {
+          padding: 9px 0;
+        }
+        .metrics small {
+          font-size: 12px;
+        }
+        .actions {
+          gap: 7px;
+        }
+        .panel > .line {
+          margin-bottom: 10px;
+        }
+        .tag {
+          font-size: 10px;
+        }
+        #prev {
+          width: 34px;
+        }
+        .chip {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 675px) {
+        nav button, .switch button {
+          min-height: 42px;
+        }
+        .switch button {
+          white-space: normal;
+        }
+        .actions {
+          flex-wrap: wrap;
+        }
+        #choices {
+          min-width: 0;
+          flex: 1;
+        }
+        #choices button {
+          flex: 1;
+          white-space: normal;
+          line-height: 1.25;
+          min-height: 44px;
+        }
+        .unit small {
+          overflow-wrap: anywhere;
+        }
+        .row {
+          grid-template-columns: minmax(0, 1.08fr) repeat(2, minmax(0, 1fr));
+        }
+        .row b {
+          overflow-wrap: anywhere;
+        }
+        footer {
+          line-height: 1.6;
+        }
+      }
+      @media (max-width: 370px) {
+        .switch button {
+          font-size: 12px;
+        }
+        #choices button {
+          font-size: 12px;
+          padding: 4px;
+        }
+        #next {
+          font-size: 13px;
+        }
+        .unit small {
+          font-size: 10px;
+        }
+        .tag {
+          font-size: 9px;
+          padding: 4px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -444,14 +750,13 @@
               <path d="M14 1 3 14h8l-1 9 11-13h-9z" fill="currentColor" /></svg></span
           >MaydaLabs
         </div>
-        <span class="chip">LND regtest replay</span>
+        <span class="chip">LND regtest · Recorded</span>
       </header>
       <section class="intro">
         <div>
-          <h1>The last slot</h1>
+          <h1>The Last Slot</h1>
           <p>
-            A guest pays over Lightning. The booking page times out. Can they get their reservation
-            back without paying twice?
+            The guest paid and closed the tab. Who confirms the booking if they never come back?
           </p>
         </div>
         <svg
@@ -479,11 +784,19 @@
           <path d="m33 88-8 6m12 6-5 10M26 75l-14-2" />
         </svg>
       </section>
+      <section class="choose" aria-label="Select a recorded run">
+        <div class="switch" role="group" aria-label="Recovery comparison">
+          <button id="restart" aria-pressed="true">Guest never returns</button>
+          <button id="retry" aria-pressed="false">Guest retries</button>
+        </div>
+        <span>Two recorded payments · Switch runs at any step</span>
+      </section>
+      <noscript>Enable JavaScript to step through the replay, or read the <a href="https://github.com/maydalabs/lightning-booking-demo#follow-the-invoice">written walkthrough</a>.</noscript>
       <nav aria-label="Demo steps"></nav>
       <div class="board">
         <section class="subject" aria-live="polite">
           <div class="line">
-            <span class="eyebrow muted" id="over"></span><span class="tag">14:00 · 100 SATS</span>
+            <span class="eyebrow muted" id="over"></span><span class="tag">14:00 · 100 TEST SATS</span>
           </div>
           <h2 id="title"></h2>
           <p id="note"></p>
@@ -500,6 +813,10 @@
                 <path d="M18 10H2m7-7-7 7 7 7" />
               </svg>
             </button>
+            <div id="choices" role="group" aria-label="Predict the outcome" hidden>
+              <button id="yes">Yes, it’s free</button>
+              <button id="no">No, it’s held</button>
+            </div>
             <button id="next">
               <span id="go"></span
               ><svg
@@ -517,14 +834,14 @@
         </section>
         <section class="panel" aria-label="Recorded system states">
           <div class="line">
-            <span class="eyebrow">System state</span><small id="counter"></small>
+            <span class="eyebrow">Recorded state</span><small id="counter"></small>
           </div>
           <div class="unit">
             <div class="line"><b>LND invoice</b><span class="pill" id="lnd"></span></div>
             <small id="hash"></small>
           </div>
           <div class="unit">
-            <div class="line"><b>Booking database</b><span class="pill" id="db"></span></div>
+            <div class="line"><b>Booking status</b><span class="pill" id="db"></span></div>
             <small id="ref"></small>
           </div>
           <div class="metrics">
@@ -534,6 +851,14 @@
           </div>
         </section>
       </div>
+      <section id="comparison" hidden aria-label="Results of both runs">
+        <h3>Same payment problem, two ways to recover</h3>
+        <p>Each run uses its own invoice and booking. The numbers below are per run.</p>
+        <div class="comparison">
+          <div class="row head"><b>Evidence</b><b>Guest never returns</b><b>Guest retries</b></div>
+          <div id="rows"></div>
+        </div>
+      </section>
       <details>
         <summary>Inspect the recorded event</summary>
         <div class="trace" id="trace"></div>
@@ -541,84 +866,107 @@
       <footer>
         <span
           ><strong>Mehmet Emin Mayda</strong> &nbsp; · &nbsp;
-          <a href="https://github.com/maydalabs">GitHub</a></span
-        ><span>Two local LND nodes · Simulated outage · Test sats only</span>
+          <a href="https://github.com/maydalabs/lightning-booking-demo">Source on GitHub</a></span
+        ><span>Two LND nodes · Simulated outage · No real funds</span>
       </footer>
     </main>
     <script>
-      const run = {"network":"regtest","lnd":"0.18.5-beta","bookingId":"88ce2edf-a809-4b71-a6d3-daac7928d509","invoiceHash":"6fcddc3342b5f138ffdac5c73b6403e5c10e8e8f6f869e25f1ae7f85dcdc47fd","price":100,"slot":"studio-1/14:00","settleIndex":"3","settledAt":1797230938,"frames":[{"step":"reserve","action":"CREATED","invoice":"OPEN","paidMsat":0,"booking":"OPEN","payments":0,"invoices":1,"confirmed":0,"receipts":0},{"step":"disconnect","action":"UPDATE_MISSED","invoice":"SETTLED","paidMsat":100000,"booking":"OPEN","payments":1,"invoices":1,"confirmed":0,"receipts":0},{"step":"compete","action":"TAKEN","invoice":"SETTLED","paidMsat":100000,"booking":"OPEN","payments":1,"invoices":1,"confirmed":0,"receipts":0},{"step":"recover","action":"CONFIRMED","invoice":"SETTLED","paidMsat":100000,"booking":"CONFIRMED","payments":1,"invoices":1,"confirmed":1,"receipts":1},{"step":"replay","action":"ALREADY_CONFIRMED","invoice":"SETTLED","paidMsat":100000,"booking":"CONFIRMED","payments":1,"invoices":1,"confirmed":1,"receipts":1}]}
-      const steps = [
-        [
-          'Reserve',
-          'Guest A',
-          'One spot left at 2 pm',
-          'The app holds the studio slot for the first guest. The merchant’s LND node issues one invoice for 100 test sats. The guest can now pay from a second node.',
-          'Pay & disconnect',
-        ],
-        [
-          'Pay',
-          'Missed update',
-          'Paid, but still waiting',
-          'The guest’s wallet paid while the booking database was disconnected. The merchant’s node knows the invoice settled. The app missed the update and still shows it as open.',
-          'Try as another guest',
-        ],
-        [
-          'Compete',
-          'Guest B',
-          'Can someone else take it?',
-          'A second guest tries to reserve 2 pm. The database still holds the slot for Guest A. It turns Guest B away before creating another invoice. A timeout alone can’t release the slot.',
-          'Retry as Guest A',
-        ],
-        [
-          'Recover',
-          'Guest A',
-          'The booking is confirmed',
-          'The retry finds the original booking. The app looks up its invoice on the merchant’s node, checks the hash and amount, then records the receipt and confirms the booking in one database transaction.',
-          'Replay settlement',
-        ],
-        [
-          'Replay',
-          'After reopening the database',
-          'One payment. One booking.',
-          'The app reads the same settlement again. The database already has a confirmed booking and its receipt, so nothing changes. A final check of the guest’s node finds one successful payment for this invoice.',
-          'Start again',
-        ],
-      ]
+      const runs = {"restart":{"scenario":"restart","network":"regtest","lnd":"0.18.5-beta","bookingId":"d3e4d99f-26b3-4883-928d-c5cbe81e63ab","invoiceHash":"fa4172460867a0cab978f3cd2d2a4f82612f74f66d087a2b47afd952be22abda","price":100,"slot":"studio-1/14:00","settleIndex":"5","settledAt":1797233294,"recoveryTrigger":"startup_scan","guestRetries":0,"startupScanned":1,"frames":[{"step":"reserve","action":"CREATED","invoice":"OPEN","booking":"OPEN","paidMsat":0,"invoices":1,"payments":0,"confirmed":0,"receipts":0},{"step":"disconnect","action":"UPDATE_MISSED","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"compete","action":"TAKEN","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"recover","action":"CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1},{"step":"replay","action":"ALREADY_CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1}],"processEvidence":{"issuerExitedBeforePayment":true,"replayInFreshProcess":true,"distinctProcesses":4}},"retry":{"scenario":"retry","network":"regtest","lnd":"0.18.5-beta","bookingId":"39b26a17-7f39-44d3-b196-0210f013433a","invoiceHash":"654472c05a88e5f0d77552ce4d63d9c7805ee12024a55f5cfde14395f9783ac6","price":100,"slot":"studio-1/14:00","settleIndex":"4","settledAt":1797233292,"recoveryTrigger":"guest_retry","guestRetries":1,"startupScanned":0,"frames":[{"step":"reserve","action":"CREATED","invoice":"OPEN","booking":"OPEN","paidMsat":0,"invoices":1,"payments":0,"confirmed":0,"receipts":0},{"step":"disconnect","action":"UPDATE_MISSED","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"compete","action":"TAKEN","invoice":"SETTLED","booking":"OPEN","paidMsat":100000,"invoices":1,"payments":1,"confirmed":0,"receipts":0},{"step":"recover","action":"CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1},{"step":"replay","action":"ALREADY_CONFIRMED","invoice":"SETTLED","booking":"CONFIRMED","paidMsat":100000,"invoices":1,"payments":1,"confirmed":1,"receipts":1}],"processEvidence":{"issuerExitedBeforePayment":true,"replayInFreshProcess":true,"distinctProcesses":4}}}
       const $ = (s) => document.getElementById(s)
-      let i = 0
+      const stages = ['Reserve', 'Pay', 'Compete', 'Recover', 'Replay']
+      let mode = 'restart'
+      let index = 0
+      let guess = ''
+      function explain(i, auto) {
+        const verdict = guess === 'held' ? 'Right. ' : guess === 'free' ? 'It’s tempting, but ' : ''
+        return [
+          [
+            'Guest A',
+            'One spot left at 2 pm',
+            'A guest reserves a studio. The app saves the booking and its invoice hash. The process that issued the invoice exits. The merchant’s Lightning node (LND) stays online.',
+            'Watch the payment',
+          ],
+          [
+            'Your prediction',
+            'Can Guest B take the slot?',
+            (auto ? 'Guest A paid and closed the tab. ' : 'Guest A paid, but the page timed out. ') +
+              'LND says SETTLED. The app missed the update and its record still says OPEN. A second guest wants the same time. What will the app do?',
+            '',
+          ],
+          [
+            'Guest B',
+            'The slot is still held',
+            verdict +
+              (guess === 'free' ? 'the' : 'The') +
+              ' word OPEN means the app is waiting for payment evidence. A separate booking request finds the slot is still held. Guest B is turned away before recovery starts. ' +
+              (auto ? 'Guest A never comes back.' : 'This time Guest A comes back to check.'),
+            auto ? 'Restart the service' : 'Retry as Guest A',
+          ],
+          auto
+            ? [
+                'Service startup',
+                'No guest request needed',
+                'A new process starts with just the database path. It finds the open booking, asks the merchant’s node about the saved invoice hash and verifies the amount paid. It saves the receipt and confirms the slot in one transaction.',
+                'Restart & replay',
+              ]
+            : [
+                'Guest A returns',
+                'The retry finds the payment',
+                'Guest A’s retry uses the original request key. The app finds the booking, verifies the same invoice hash and paid amount with the merchant’s node, then confirms the slot and saves one receipt. The wallet never pays again.',
+                'Restart & replay',
+              ],
+          [
+            'Same settlement, second check',
+            'One payment. One receipt.',
+            'After another restart the app looks up the same settled invoice again. It finds the existing confirmation and leaves the booking and receipt unchanged. The guest’s node independently shows one successful payment for this invoice.',
+            'Start again',
+          ],
+        ][i]
+      }
       function show(idx) {
-        i = idx
-        const [label, over, title, note, go] = steps[i],
-          f = run.frames[i]
+        index = idx
+        const run = runs[mode],
+          f = run.frames[idx]
+        const [over, title, note, go] = explain(idx, mode === 'restart')
         for (const [k, v] of Object.entries({
           over,
           title,
           note,
           go,
-          counter: '0' + (i + 1) + ' / 05',
+          counter: '0' + (idx + 1) + ' / 05',
           lnd: f.invoice,
           db: f.booking,
-          hash: 'Hash  ' + run.invoiceHash.slice(0, 16) + '…' + run.invoiceHash.slice(-6),
+          hash: 'Hash  ' + run.invoiceHash.slice(0, 14) + '…' + run.invoiceHash.slice(-6),
           ref: 'ID    ' + run.bookingId.slice(0, 18) + '…',
           n1: f.payments,
           n2: f.confirmed,
           n3: f.receipts,
         }))
           $(k).textContent = v
-        $('prev').disabled = i === 0
+        $('prev').disabled = idx === 0
+        $('choices').hidden = idx !== 1
+        $('next').hidden = idx === 1
+        $('comparison').hidden = idx !== 4
+        for (const key of ['restart', 'retry'])
+          $(key).setAttribute('aria-pressed', String(key === mode))
         $('lnd').className = 'pill' + (f.invoice === 'OPEN' ? ' pending' : '')
         $('db').className =
           'pill' + (f.booking === 'OPEN' ? (f.payments ? ' wait' : ' pending') : '')
         document.querySelectorAll('nav button').forEach((b, k) => {
-          if (k === i) b.setAttribute('aria-current', 'step')
+          if (k === idx) b.setAttribute('aria-current', 'step')
           else b.removeAttribute('aria-current')
-          b.className = k < i ? 'past' : ''
+          b.className = k < idx ? 'past' : ''
         })
         const details = [
-          'LND ' + run.lnd + ' · ' + run.network,
+          'LND ' +
+            run.lnd +
+            ' · ' +
+            run.network +
+            ' · ' +
+            (mode === 'restart' ? 'Guest never returns' : 'Guest retries'),
           'Booking ID  ' + run.bookingId,
           'Payment hash  ' + run.invoiceHash,
-          'Invoice  ' + f.invoice + ' · ' + f.paidMsat + ' msat received',
+          'Invoice  ' + f.invoice + ' · ' + run.price + ' sats requested · ' + f.paidMsat + ' msat received',
           'Action  ' + f.action,
           'Invoices  ' +
             f.invoices +
@@ -630,6 +978,22 @@
             f.receipts,
         ]
         if (f.paidMsat) details.push('LND settlement index  ' + run.settleIndex)
+        if (idx >= 3)
+          details.push(
+            'Trigger  ' +
+              run.recoveryTrigger +
+              ' · Guest retries  ' +
+              run.guestRetries +
+              ' · Open bookings scanned at startup  ' +
+              run.startupScanned,
+          )
+        if (idx === 4)
+          details.push(
+            'Distinct processes in this run  ' +
+              run.processEvidence.distinctProcesses +
+              ' · Replay in fresh process  ' +
+              (run.processEvidence.replayInFreshProcess ? 'yes' : 'no'),
+          )
         $('trace').replaceChildren(
           ...details.map((txt) => {
             const d = document.createElement('div')
@@ -638,16 +1002,60 @@
           }),
         )
       }
-      steps.forEach(([label], k) => {
+      function move(idx) {
+        guess = ''
+        show(idx)
+        if (idx === 1) $('yes').focus({ preventScroll: true })
+      }
+      for (const key of ['restart', 'retry'])
+        $(key).onclick = () => {
+          mode = key
+          move(index)
+        }
+      stages.forEach((label, k) => {
         const b = document.createElement('button'),
           n = document.createElement('small')
         n.textContent = '0' + (k + 1)
-        b.append(n, label)
-        b.onclick = () => show(k)
+        b.append(n, ' ' + label)
+        b.onclick = () => move(k)
         document.querySelector('nav').append(b)
       })
-      $('prev').onclick = () => show(Math.max(0, i - 1))
-      $('next').onclick = () => show((i + 1) % steps.length)
+      for (const [id, result] of [
+        ['yes', 'free'],
+        ['no', 'held'],
+      ]) {
+        $(id).onclick = () => {
+          guess = result
+          show(2)
+          $('next').focus({ preventScroll: true })
+        }
+      }
+      $('prev').onclick = () => move(Math.max(0, index - 1))
+      $('next').onclick = () => move((index + 1) % stages.length)
+      for (const [label, read] of [
+        [
+          'What triggers recovery?',
+          (r) =>
+            r.recoveryTrigger === 'startup_scan'
+              ? 'Startup scans open bookings'
+              : 'Guest repeats the request',
+        ],
+        ['Guest retries', (r) => r.guestRetries],
+        [
+          'Payments / bookings / receipts',
+          (r) => [r.frames[4].payments, r.frames[4].confirmed, r.frames[4].receipts].join(' / '),
+        ],
+        ['Invoice hash', (r) => r.invoiceHash.slice(0, 12) + '…'],
+      ]) {
+        const row = document.createElement('div')
+        row.className = 'row'
+        for (const v of [label, read(runs.restart), read(runs.retry)]) {
+          const cell = document.createElement('span')
+          cell.textContent = v
+          row.append(cell)
+        }
+        $('rows').append(row)
+      }
       show(0)
     </script>
   </body>

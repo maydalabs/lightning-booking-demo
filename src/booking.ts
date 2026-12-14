@@ -19,6 +19,8 @@ type Booking = {
   invoice: string | null
   sats: number
 }
+class NeedsReview extends Error {}
+
 export class Bookings {
   db: DatabaseSync
   constructor(file: string) {
@@ -87,15 +89,37 @@ export class Bookings {
       .run(hash, id)
     if (row.changes !== 1) throw new Error('Booking is not awaiting an invoice')
   }
+  // Read the queue once. Do not hold a SQLite write lock across an LND lookup.
+  // The transaction in reconcile rechecks ownership and status for each result.
+  scanOutstanding(lookup: (hash: string) => InvoiceView) {
+    const rows = this.db
+      .prepare("SELECT id, invoice FROM bookings WHERE status='OPEN' ORDER BY rowid")
+      .all() as { id: string; invoice: string }[]
+    return rows.map(({ id, invoice }) => {
+      let view: InvoiceView
+      try {
+        view = lookup(invoice)
+      } catch {
+        // An unreachable issuer is never proof that a guest failed to pay.
+        return { id, action: 'UNAVAILABLE' } as const
+      }
+      try {
+        return { id, action: this.reconcile(id, view) }
+      } catch (error) {
+        if (error instanceof NeedsReview) return { id, action: 'REVIEW' } as const
+        throw error
+      }
+    })
+  }
   // Caller supplies only a lookup from the merchant node. Never accept a guest's claim of payment.
   reconcile(id: string, view: InvoiceView) {
     return this.#write(() => {
       const b = this.get(id)
       if (!b.invoice || b.invoice !== view.hash || view.valueMsat !== b.sats * 1000)
-        throw new Error('Invoice mismatch')
+        throw new NeedsReview('Invoice mismatch')
       if (b.status === 'CONFIRMED') return 'ALREADY_CONFIRMED'
       if (b.status === 'CANCELED') {
-        if (view.state === 'SETTLED') throw new Error('Unexpected late payment needs review')
+        if (view.state === 'SETTLED') throw new NeedsReview('Unexpected late payment needs review')
         return 'CANCELED'
       }
       // Never release a slot on a client clock timeout. Confirm cancellation at the issuer.
@@ -111,7 +135,7 @@ export class Bookings {
         view.settledAt <= 0 ||
         !/^[1-9][0-9]*$/.test(view.settleIndex)
       )
-        throw new Error('Settlement needs review')
+        throw new NeedsReview('Settlement needs review')
       this.db
         .prepare('INSERT INTO receipts VALUES(?,?,?,?,?)')
         .run(id, view.hash, view.paidMsat, view.settledAt, view.settleIndex)
